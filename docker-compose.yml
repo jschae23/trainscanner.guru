@@ -16,6 +16,7 @@ services:
       - CLEANUP_PAST_CONNECTIONS=true
       - RL_SUSTAINED_INTERVAL_MS=2000
       - RL_SUSTAINED_COUNT=25
+      - NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=
     volumes:
       - ./data:/app/data
     restart: unless-stopped
