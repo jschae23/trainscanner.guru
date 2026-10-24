@@ -17,7 +17,6 @@ import {
   RotateCcw,
 } from "lucide-react"
 import { createBookingLink } from "@/lib/train-search/day-details-utils"
-import { SearchProgressPanel } from "@/components/search/search-progress-panel"
 import { SearchErrorNotice } from "@/components/search/search-error-notice"
 import type { SearchFailure } from "@/lib/search/search-errors"
 import {

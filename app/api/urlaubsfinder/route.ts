@@ -326,27 +326,28 @@ export async function POST(request: NextRequest) {
             let returnArrival = ""
             let returnTransfers = 0
             let returnLegs: JourneyLeg[] = []
+            let returnResult: Awaited<ReturnType<typeof getBestPrice>> | undefined
 
             // Fetch return journey if return date is provided
             if (returnDate) {
               const returnConfig = {
-              abfahrtsHalt: destData.id,
-              ankunftsHalt: homeStationData.id,
-              startStationNormalizedId: destData.normalizedId,
-              zielStationNormalizedId: homeStationData.normalizedId,
-              anfrageDatum: new Date(returnDate), // Convert to Date object
-              alter,
-              ermaessigungArt,
-              ermaessigungKlasse,
-              klasse,
-              schnelleVerbindungen,
-              maximaleUmstiege: maximaleUmstiege ? parseInt(maximaleUmstiege) : undefined,
-              abfahrtAb: returnAbfahrtAb,
-              ankunftBis: returnAnkunftBis,
-              umstiegszeit,
-            }
+                abfahrtsHalt: destData.id,
+                ankunftsHalt: homeStationData.id,
+                startStationNormalizedId: destData.normalizedId,
+                zielStationNormalizedId: homeStationData.normalizedId,
+                anfrageDatum: new Date(returnDate), // Convert to Date object
+                alter,
+                ermaessigungArt,
+                ermaessigungKlasse,
+                klasse,
+                schnelleVerbindungen,
+                maximaleUmstiege: maximaleUmstiege ? parseInt(maximaleUmstiege) : undefined,
+                abfahrtAb: returnAbfahrtAb,
+                ankunftBis: returnAnkunftBis,
+                umstiegszeit,
+              }
 
-            const returnResult = await getBestPrice(returnConfig)
+              returnResult = await getBestPrice(returnConfig)
 
               if (request.signal.aborted) {
                 logDebug(LOG_SCOPE, "Client disconnected after return search; stopping Urlaubsfinder", {
