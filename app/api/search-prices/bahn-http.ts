@@ -14,28 +14,6 @@ interface BahnHttpResponse {
   json: <T = unknown>() => Promise<T>
 }
 
-export function isTemporaryBahnNetworkError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false
-  const maybeError = error as { code?: unknown; cause?: unknown }
-  const code = maybeError.code
-  const causeCode = maybeError.cause && typeof maybeError.cause === "object" ? (maybeError.cause as { code?: unknown }).code : undefined
-  const TEMPORARY_NETWORK_ERROR_CODES = new Set([
-    "ECONNRESET",
-    "ECONNREFUSED",
-    "ENETUNREACH",
-    "EHOSTUNREACH",
-    "ETIMEDOUT",
-    "UND_ERR_SOCKET",
-    "UND_ERR_HEADERS_TIMEOUT",
-    "UND_ERR_BODY_TIMEOUT",
-    "UND_ERR_CONNECT_TIMEOUT",
-  ])
-  if (typeof code === "string" && TEMPORARY_NETWORK_ERROR_CODES.has(code)) return true
-  if (typeof causeCode === "string" && TEMPORARY_NETWORK_ERROR_CODES.has(causeCode)) return true
-  if (error instanceof Error && /timed out|timeout|socket hang up|ECONNRESET/i.test(error.message)) return true
-  return false
-}
-
 const [opensslMajor, opensslMinor] = process.versions.openssl.split(".").map(Number)
 const bahnKeyExchangeGroups = opensslMajor > 3 || (opensslMajor === 3 && opensslMinor >= 5)
   ? "X25519MLKEM768:X25519:P-256:P-384"

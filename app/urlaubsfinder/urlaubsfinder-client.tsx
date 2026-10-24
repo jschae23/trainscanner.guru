@@ -11,6 +11,7 @@ import { MainNavigation } from '@/components/layout/main-navigation'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { ICE_STATIONS } from '@/lib/stations/ice-stations'
 import { logError, logWarn } from '@/lib/shared/logger'
+import { describeSearchFailure, type SearchFailure } from '@/lib/search/search-errors'
 
 const LOG_SCOPE = "urlaubsfinder.client"
 

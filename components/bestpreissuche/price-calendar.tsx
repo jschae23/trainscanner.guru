@@ -1,7 +1,7 @@
 "use client"
 
 import React from "react"
-import { AlertTriangle, ChevronLeft, ChevronRight, CircleX } from "lucide-react"
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react"
 import { getDaySearchFailure } from "@/lib/search/search-errors"
 import { Button } from "@/components/ui/button"
 import { useState, useEffect, useRef } from "react"
