@@ -1,7 +1,8 @@
 "use client"
 
 import React from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { AlertTriangle, ChevronLeft, ChevronRight, CircleX } from "lucide-react"
+import { getDaySearchFailure } from "@/lib/search/search-errors"
 import { Button } from "@/components/ui/button"
 import { useState, useEffect, useRef } from "react"
 import { logWarn } from "@/lib/shared/logger"
@@ -542,6 +543,7 @@ export function PriceCalendar({ results, onDayClick, startStation, zielStation, 
               const isToday = dateKey === new Date().toISOString().split("T")[0]
               const hasPrice = priceData && priceData.preis > 0
               const hasResult = !!priceData
+              const dayFailure = hasPrice ? null : getDaySearchFailure(priceData as any)
               const hasMultipleOptions = priceData?.allIntervals && priceData.allIntervals.length > 1
               
               // Check if this day is expected but not yet loaded (pending)
@@ -551,11 +553,14 @@ export function PriceCalendar({ results, onDayClick, startStation, zielStation, 
               return (
                 <div
                   key={dateKey}
+                  aria-label={dayFailure ? `${day.getDate()}. ${months[day.getMonth()]} ${day.getFullYear()}: ${dayFailure.message}` : undefined}
+                  title={dayFailure?.message}
                   className={`
                     relative min-h-[90px] sm:min-h-[100px] p-1 sm:p-3 border rounded-lg transition-all hover:shadow-sm flex flex-col justify-between
                     ${!isCurrentMonth ? "opacity-30" : ""}
                     ${isToday ? "ring-2 ring-blue-500" : ""}
                     ${hasPrice ? getPriceBg(priceData.preis) : 
+                      dayFailure ? "bg-red-50 dark:bg-red-900/20" :
                       hasResult ? "bg-gray-50 dark:bg-gray-800" : 
                       isPendingDay ? "bg-blue-50 dark:bg-blue-900/30 border-blue-200 dark:border-blue-800" : "bg-white dark:bg-gray-800"}
                     ${hasPrice ? "cursor-pointer hover:shadow-md hover:scale-105" : ""}
@@ -625,7 +630,13 @@ export function PriceCalendar({ results, onDayClick, startStation, zielStation, 
 
                   {/* Click indicator for bookable days entfernt */}
                   {/* Indikator für Tage ohne Fahrten: nur für geprüfte Tage */}
-                  {hasResult && priceData?.preis === 0 && (
+                  {hasResult && dayFailure && (
+                    <div className="absolute bottom-1 right-1 text-red-700 dark:text-red-400">
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">Preisabfrage fehlgeschlagen</span>
+                    </div>
+                  )}
+                  {hasResult && !dayFailure && priceData?.preis === 0 && (
                     <div className="absolute bottom-1 right-1">
                       <span className="text-gray-400 dark:text-gray-500 text-xs select-none">X</span>
                     </div>

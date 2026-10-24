@@ -39,6 +39,7 @@ interface DestinationResult {
 interface UnavailableDestination {
   destination: string
   reason: string
+  error?: SearchFailure
   outwardPrice?: number
   returnPrice?: number
 }
@@ -264,6 +265,7 @@ export default function UrlauberfinderPage({ showFooter = false }: Urlauberfinde
               } else if (eventData.type === 'unavailables') {
                 setUnavailableResults(eventData.data)
               } else if (eventData.type === 'error') {
+                setError(describeSearchFailure(eventData.message || "Preisabfrage fehlgeschlagen").message)
                 logWarn(LOG_SCOPE, "Urlaubsfinder stream returned an error event", {
                   message: eventData.message,
                 })

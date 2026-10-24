@@ -65,8 +65,10 @@ export async function GET(request: NextRequest) {
           try {
             response = await fetchBahn(url, {
               headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                'Accept': 'application/json',
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
+                Accept: "application/json",
+                "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
+                Referer: "https://www.bahn.de/",
               },
             })
           } catch (error) {
@@ -81,7 +83,17 @@ export async function GET(request: NextRequest) {
             if (response.status === 429) {
               return { __httpStatus: 429, __errorText: 'Rate limit exceeded' }
             }
-            throw new Error(`API error: ${JSON.stringify(response)}`)
+            if (response.status === 403) {
+              logWarn(LOG_SCOPE, "Station search API returned 403 (forbidden)", {
+                query: normalizedQuery,
+              })
+              return { __httpStatus: 403, __errorText: 'Forbidden' }
+            }
+            logWarn(LOG_SCOPE, "Station search API returned error", {
+              query: normalizedQuery,
+              status: response.status,
+            })
+            return { __httpStatus: response.status, __errorText: `API error ${response.status}` }
           }
           
           return await response.json<Array<{
@@ -104,9 +116,18 @@ export async function GET(request: NextRequest) {
           query: normalizedQuery,
           status,
         })
+        if (status === 429) {
+          return NextResponse.json(
+            { results: [], error: 'Rate limit exceeded', retryAfter: 2000 },
+            { 
+              status: 429,
+              headers: { 'Retry-After': '2' }
+            }
+          )
+        }
         return NextResponse.json(
           { results: [], error: 'API error' },
-          { status }
+          { status: status >= 500 ? 502 : status }
         )
       }
       

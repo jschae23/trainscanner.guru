@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { PriceCalendar } from "./price-calendar"
 import { DayDetailsModal } from "./day-details-modal"
+import { SearchErrorNotice } from "@/components/search/search-error-notice"
+import { describeSearchFailure, getSearchFailures, type SearchFailure } from "@/lib/search/search-errors"
 import { logError, logInfo, logWarn } from "@/lib/shared/logger"
 
 const LOG_SCOPE = "bestpreissuche.client"
@@ -76,6 +78,7 @@ interface PriceResults {
 export function TrainResults({ searchParams }: TrainResultsProps) {
   const [priceResults, setPriceResults] = useState<PriceResults>({})
   const [loading, setLoading] = useState(false)
+  const [searchError, setSearchError] = useState<SearchFailure | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [selectedData, setSelectedData] = useState<PriceData | null>(null)
@@ -256,6 +259,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
     const searchPrices = async () => {
       setLoading(true)
       setPriceResults({})
+      setSearchError(null)
       setIsStreaming(true)
       processedDaysRef.current = new Set()
       
@@ -312,7 +316,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({ error: "Unknown error" }))
-          throw new Error(errorData.error || `HTTP ${response.status}: Bestpreissuche fehlgeschlagen`)
+          throw new Error(`HTTP ${response.status}: ${errorData.error || "Bestpreissuche fehlgeschlagen"}`)
         }
 
         const reader = response.body?.getReader()
@@ -332,8 +336,16 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
               
               for (const line of lines) {
                 if (line.trim()) {
+                  let data
                   try {
-                    const data = JSON.parse(line)
+                    data = JSON.parse(line)
+                  } catch {
+                    logWarn(LOG_SCOPE, "Could not parse Bestpreissuche streaming response line", {
+                      sessionId: newSessionId,
+                      line,
+                    })
+                    throw new Error("JSON Parse Error")
+                  }
                     
                     if (data.type === 'dayResult') {
                       // Einzelnes Tagesergebnis hinzufügen
@@ -349,6 +361,8 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
                         setSessionCompleted(true)
                         setTimeout(() => setSessionId(null), 500)
                       }
+                    } else if (data.type === 'error') {
+                      throw new Error(data.error || "Bestpreissuche fehlgeschlagen")
                     } else if (data.type === 'complete') {
                       // Vollständige Ergebnisse bei Abschluss
                       setPriceResults(data.results)
@@ -358,12 +372,6 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
                       setSessionId(null)
                       return
                     }
-                  } catch {
-                    logWarn(LOG_SCOPE, "Could not parse Bestpreissuche streaming response line", {
-                      sessionId: newSessionId,
-                      line,
-                    })
-                  }
                 }
               }
             }
@@ -379,9 +387,14 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
           if (buffer.trim()) {
             try {
               const finalData = JSON.parse(buffer)
+              if (finalData.type === "error") {
+                setSearchError(describeSearchFailure(finalData.error || "Bestpreissuche fehlgeschlagen"))
+                return
+              }
               setPriceResults(finalData)
               setSessionCompleted(true)
             } catch (e) {
+              setSearchError(describeSearchFailure("JSON Parse Error"))
               logWarn(LOG_SCOPE, "Could not parse Bestpreissuche final streaming buffer", {
                 sessionId: newSessionId,
                 buffer,
@@ -392,6 +405,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
         } else {
           // Fallback für non-streaming response
           const data = await response.json()
+          if (data.type === "error") throw new Error(data.error || "Bestpreissuche fehlgeschlagen")
           setPriceResults(data)
           setSessionCompleted(true)
         }
@@ -406,6 +420,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
         if (err instanceof Error && err.name === 'AbortError') {
           logInfo(LOG_SCOPE, "Bestpreissuche request aborted by user", { sessionId: newSessionId })
         } else {
+          setSearchError(describeSearchFailure(err instanceof Error ? err.message : "Bestpreissuche fehlgeschlagen"))
           logError(LOG_SCOPE, "Bestpreissuche client request failed", err, { sessionId: newSessionId })
         }
       } finally {
@@ -460,6 +475,23 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
   const minPrice = Math.min(...prices)
   const maxPrice = Math.max(...prices)
   const avgPrice = Math.round(prices.reduce((a: number, b: number) => a + b, 0) / prices.length)
+  const searchFailures = getSearchFailures(
+    Object.entries(priceResults)
+      .filter(([key]) => key !== '_meta')
+      .map(([, value]) => value as any)
+  )
+  if (searchError) searchFailures.unshift(searchError)
+  const showSearchError = !loading && !isStreaming && searchFailures.length > 0
+  const hasAvailablePrices = prices.length > 0
+
+  // Show nothing if no search params
+  if (!searchParams.start || !searchParams.ziel) {
+    return null
+  }
+
+  if (showSearchError && !hasAvailablePrices) {
+    return <SearchErrorNotice failures={searchFailures} />
+  }
 
   useEffect(() => {
     // Sobald der Kalender sichtbar ist (auch beim Laden), einmalig scrollen

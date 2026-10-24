@@ -17,6 +17,9 @@ import {
   RotateCcw,
 } from "lucide-react"
 import { createBookingLink } from "@/lib/train-search/day-details-utils"
+import { SearchProgressPanel } from "@/components/search/search-progress-panel"
+import { SearchErrorNotice } from "@/components/search/search-error-notice"
+import type { SearchFailure } from "@/lib/search/search-errors"
 import {
   JourneyTimelineHorizontal,
   JourneyTimelineVertical,
@@ -108,6 +111,7 @@ interface DestinationResult {
 interface UnavailableDestination {
   destination: string
   reason: string
+  error?: SearchFailure
   outwardPrice?: number
   returnPrice?: number
 }
@@ -504,6 +508,7 @@ export function UrlauberfinderResults({
     : 0
   const hasResults = results.length > 0
   const hasUnavailable = unavailableResults.length > 0
+  const searchFailures = unavailableResults.flatMap(result => result.error ? [result.error] : [])
   const hasMapData = results.some((r) => r.lat && r.lon)
 
   useEffect(() => {
@@ -563,7 +568,10 @@ export function UrlauberfinderResults({
         </div>
       )}
 
-      {!isLoading && !hasResults && !hasUnavailable && (
+      {!isLoading && searchFailures.length > 0 && (
+        <SearchErrorNotice failures={searchFailures} hasResults={hasResults} />
+      )}
+      {!isLoading && !hasResults && !hasUnavailable && searchFailures.length === 0 && (
         <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 p-10 text-center">
           <AlertCircle className="w-9 h-9 text-amber-400 mx-auto mb-3" />
           <p className="font-semibold text-gray-800 dark:text-gray-200 mb-1">Keine Ergebnisse</p>
