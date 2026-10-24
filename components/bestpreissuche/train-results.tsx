@@ -484,15 +484,6 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
   const showSearchError = !loading && !isStreaming && searchFailures.length > 0
   const hasAvailablePrices = prices.length > 0
 
-  // Show nothing if no search params
-  if (!searchParams.start || !searchParams.ziel) {
-    return null
-  }
-
-  if (showSearchError && !hasAvailablePrices) {
-    return <SearchErrorNotice failures={searchFailures} />
-  }
-
   useEffect(() => {
     // Sobald der Kalender sichtbar ist (auch beim Laden), einmalig scrollen
     if (!hasScrolledRef.current && calendarRef.current && (loading || isStreaming || validPriceResults.length > 0)) {
@@ -509,6 +500,10 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
   // Show nothing if no search params
   if (!searchParams.start || !searchParams.ziel) {
     return null
+  }
+
+  if (showSearchError && !hasAvailablePrices) {
+    return <SearchErrorNotice failures={searchFailures} />
   }
 
   // Always show calendar when search is active or has results
