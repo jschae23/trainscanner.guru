@@ -175,6 +175,23 @@ export async function GET(request: NextRequest) {
           }
         )
       }
+
+      // The rate limiter rejects non-429 upstream errors with "HTTP <status>: ...".
+      // Forward those as an upstream failure instead of turning them into a 500.
+      if (error instanceof Error) {
+        const upstreamStatus = Number(error.message.match(/^HTTP (\d{3})\b/)?.[1])
+        if (Number.isInteger(upstreamStatus)) {
+          logWarn(LOG_SCOPE, "Station search upstream request failed", {
+            query: normalizedQuery,
+            status: upstreamStatus,
+          })
+          return NextResponse.json(
+            { results: [], error: upstreamStatus === 403 ? 'Bahn API blocked the request' : 'API error' },
+            { status: upstreamStatus >= 500 ? 502 : upstreamStatus }
+          )
+        }
+      }
+
       throw error
     }
   } catch (error) {

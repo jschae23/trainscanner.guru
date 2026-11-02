@@ -33,10 +33,18 @@ Deployment muss nach Übernahme der Änderung separat geprüft werden.
 ## Gemeinsamer Client
 
 `app/api/search-prices/bahn-http.ts` verwendet explizite TLS-Gruppen statt der
-alten Begrenzung auf TLS 1.2. Auf OpenSSL 3.5 oder neuer bleibt hybrider
-Schlüsselaustausch über `X25519MLKEM768` verfügbar. Ältere Versionen verwenden
-`X25519:P-256:P-384`; die Gruppenliste wurde ebenfalls live geprüft,
-eine ältere Node-Runtime wurde dabei nicht getestet.
+alten Begrenzung auf TLS 1.2. Am 02.11.2026 ergab eine erneute Prüfung mit
+Node 24.16.0 / OpenSSL 3.5.6 in derselben Umgebung:
+
+| TLS-Einstellung | Ergebnis |
+| --- | --- |
+| `X25519MLKEM768:X25519:P-256:P-384` | 403 OPS_BLOCKED |
+| `X25519:P-256:P-384` | 200 mit Bahnhofstreffern |
+
+Der hybride Schlüsselaustausch wird inzwischen also ebenfalls blockiert, obwohl
+die Runtime ihn unterstützt. Der Client verwendet deshalb unabhängig von der
+OpenSSL-Version `X25519:P-256:P-384`. Diese Liste funktioniert auch mit
+älteren Runtimes und vermeidet einen zusätzlichen blockierten Versuch.
 
 Die Konfiguration gilt nur für den auf `https://www.bahn.de` beschränkten
 Client, den Bahnhofssuche, Tagesbestpreis, Fahrplan und Rekonstruktion gemeinsam
