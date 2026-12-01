@@ -140,9 +140,10 @@ function parseUrlaubsfinderQuery(searchParams: QueryLike): Partial<Urlauberfinde
 
 interface UrlauberfinderPageProps {
   showFooter?: boolean
+  searchDisabled?: boolean
 }
 
-export default function UrlauberfinderPage({ showFooter = false }: UrlauberfinderPageProps) {
+export default function UrlauberfinderPage({ showFooter = false, searchDisabled = false }: UrlauberfinderPageProps) {
   const router = useRouter()
   const pathname = usePathname()
 
@@ -172,6 +173,8 @@ export default function UrlauberfinderPage({ showFooter = false }: Urlauberfinde
   })
 
   const handleSearch = async (params: UrlauberfinderSearchParams) => {
+    if (searchDisabled) return
+
     try {
       setError(null)
       setShowAbortModal(false)

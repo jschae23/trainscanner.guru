@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue} from "@/components/ui/select"
 import { ArrowLeftRight, Train, User, Percent, Shuffle, ArrowRight, Ticket, Settings, MapPin, Calendar, Baby, Clock, Zap, AlertTriangle, Lightbulb, CheckCircle, Map, X } from "lucide-react"
 import { logError } from "@/lib/shared/logger"
+import { addDaysToDateKey, getBerlinDateKey, getEarliestSearchDateKey } from "@/lib/shared/berlin-date"
 
 const LOG_SCOPE = "bestpreissuche.search-form"
 
@@ -133,9 +134,7 @@ export function TrainSearchForm({ searchParams }: TrainSearchFormProps) {
   const zielDebounceRef = useRef<NodeJS.Timeout | undefined>(undefined)
   
   function getTomorrowISO() {
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    return tomorrow.toISOString().split("T")[0]
+    return getEarliestSearchDateKey()
   }
 
   const [reisezeitraumAb, setReisezeitraumAb] = useState(
@@ -160,9 +159,7 @@ export function TrainSearchForm({ searchParams }: TrainSearchFormProps) {
   const [nurDirektverbindungen, setNurDirektverbindungen] = useState(false) // Wird nicht mehr verwendet, nur für Backward-Compatibility
   const [reisezeitraumBis, setReisezeitraumBis] = useState(() => {
     if (searchParams.reisezeitraumBis) return searchParams.reisezeitraumBis
-    const ab = new Date(reisezeitraumAb)
-    ab.setDate(ab.getDate() + 2)
-    return ab.toISOString().split("T")[0]
+    return addDaysToDateKey(reisezeitraumAb, 2)
   })
 
   const switchStations = () => {
@@ -209,13 +206,17 @@ export function TrainSearchForm({ searchParams }: TrainSearchFormProps) {
 
   const selectedDates = useMemo(() => {
     const dates: string[] = []
-    const start = new Date(reisezeitraumAb)
-    const end = new Date(reisezeitraumBis)
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-      if (selectedWeekdays.includes(d.getDay())) {
-        dates.push(d.toISOString().split("T")[0])
+    let cursor = reisezeitraumAb
+    // Iterate using date keys so weekday filtering never shifts with the local timezone.
+    for (let i = 0; i < 400 && cursor <= reisezeitraumBis; i++) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cursor)) break
+      const [year, month, day] = cursor.split("-").map(Number)
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+      if (selectedWeekdays.includes(weekday)) {
+        dates.push(cursor)
         if (dates.length >= 30) break
       }
+      cursor = addDaysToDateKey(cursor, 1)
     }
     return dates
   }, [reisezeitraumAb, reisezeitraumBis, selectedWeekdays])
@@ -499,7 +500,7 @@ export function TrainSearchForm({ searchParams }: TrainSearchFormProps) {
     setStartId("")
     setZiel("")
     setZielId("")
-    setReisezeitraumAb(new Date().toISOString().split("T")[0])
+    setReisezeitraumAb(getBerlinDateKey())
     setAlter("ERWACHSENER")
     setErmaessigungArt("KEINE_ERMAESSIGUNG")
     setErmaessigungKlasse("KLASSENLOS")

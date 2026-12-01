@@ -540,7 +540,7 @@ export function PriceCalendar({ results, onDayClick, startStation, zielStation, 
               const dateKey = formatDateKey(day)
               const priceData = results[dateKey]
               const isCurrentMonth = day.getMonth() === currentMonth.getMonth()
-              const isToday = dateKey === new Date().toISOString().split("T")[0]
+              const isToday = dateKey === formatDateKey(new Date())
               const hasPrice = priceData && priceData.preis > 0
               const hasResult = !!priceData
               const dayFailure = hasPrice ? null : getDaySearchFailure(priceData as any)

@@ -4,8 +4,12 @@ import { Footer } from "@/components/layout/footer"
 import { BrandLogo } from "@/components/layout/brand-logo"
 import { MainNavigation } from "@/components/layout/main-navigation"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
-import { isFooterEnabled, isUrlaubsfinderEnabled } from "@/lib/shared/feature-flags"
+import { PriceSearchUnavailablePage } from "@/components/search/price-search-unavailable-page"
+import { isFooterEnabled, isPriceSearchDisabled, isUrlaubsfinderEnabled } from "@/lib/shared/feature-flags"
+import { addDaysToDateKey, getEarliestSearchDateKey } from "@/lib/shared/berlin-date"
 import { redirect } from "next/navigation"
+
+export const dynamic = "force-dynamic"
 
 interface SearchParams {
   start?: string
@@ -27,9 +31,7 @@ interface SearchParams {
 
 // Helper function to get tomorrow's date in YYYY-MM-DD format
 function getTomorrowISO() {
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  return tomorrow.toISOString().split("T")[0]
+  return getEarliestSearchDateKey()
 }
 
 export default async function Page({
@@ -37,10 +39,11 @@ export default async function Page({
 }: {
   searchParams: Promise<SearchParams>
 }) {
+  const priceSearchDisabled = isPriceSearchDisabled()
   const params = await searchParams
   
   // Validate and correct dates if they're in the past
-  if (params.start && params.ziel) {
+  if (!priceSearchDisabled && params.start && params.ziel) {
     const tomorrow = getTomorrowISO()
     let needsRedirect = false
     const correctedParams = new URLSearchParams()
@@ -65,9 +68,7 @@ export default async function Page({
     
     if (params.reisezeitraumBis && params.reisezeitraumBis < effectiveAb) {
       // Set reisezeitraumBis to 2 days after effectiveAb
-      const abDate = new Date(effectiveAb)
-      abDate.setDate(abDate.getDate() + 2)
-      correctedParams.set('reisezeitraumBis', abDate.toISOString().split("T")[0])
+      correctedParams.set('reisezeitraumBis', addDaysToDateKey(effectiveAb, 2))
       needsRedirect = true
     }
     
@@ -77,11 +78,11 @@ export default async function Page({
     }
   }
   
-  const hasSearch = params.start && params.ziel
+  const hasSearch = Boolean(!priceSearchDisabled && params.start && params.ziel)
   const urlaubsfinderEnabled = isUrlaubsfinderEnabled()
   const footerEnabled = isFooterEnabled()
 
-  return (
+  const page = (
     <div className="min-h-screen bg-white dark:bg-gray-950">
       <div className="container mx-auto px-4 py-6 max-w-6xl">
         <header className="mb-6">
@@ -113,5 +114,11 @@ export default async function Page({
         <Footer show={footerEnabled} />
       </div>
     </div>
+  )
+
+  return priceSearchDisabled ? (
+    <PriceSearchUnavailablePage>{page}</PriceSearchUnavailablePage>
+  ) : (
+    page
   )
 }

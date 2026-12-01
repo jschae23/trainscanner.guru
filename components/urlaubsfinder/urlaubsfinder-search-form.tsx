@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { AlertTriangle, MapPin, Calendar, Settings, User, Train, Percent, Baby, X } from "lucide-react"
 import { ICE_STATIONS, getDefaultStations } from "@/lib/stations/ice-stations"
 import { logError } from "@/lib/shared/logger"
+import { addDaysToDateKey, getEarliestSearchDateKey } from "@/lib/shared/berlin-date"
 
 const LOG_SCOPE = "urlaubsfinder.search-form"
 
@@ -113,18 +114,14 @@ export function UrlauberfinderSearchForm({
     if (initialParams?.outwardDate) {
       return initialParams.outwardDate
     }
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    return tomorrow.toISOString().split("T")[0]
+    return getEarliestSearchDateKey()
   })()
 
   const initialReturnDate = (() => {
     if (initialParams?.returnDate) {
       return initialParams.returnDate
     }
-    const dateIn3Days = new Date()
-    dateIn3Days.setDate(dateIn3Days.getDate() + 3)
-    return dateIn3Days.toISOString().split("T")[0]
+    return addDaysToDateKey(getEarliestSearchDateKey(), 2)
   })()
 
   const initialUmstiegsOption = (() => {

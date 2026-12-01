@@ -5,12 +5,16 @@ import { updateProgress, updateAverageResponseTimes, getAverageResponseTimes, pa
 import { generateCacheKey, getCachedResult, getCacheSize, getStationSearchCacheSize, type PriceHistoryEntry } from './cache'
 import { recommendBestPrice } from '@/lib/train-search/recommendation-engine'
 import { metricsCollector } from '@/app/api/metrics/collector'
+import { getPriceSearchUnavailableResponse } from '@/lib/search/price-search-availability'
 import { logDebug, logError, logInfo } from '@/lib/shared/logger'
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const LOG_SCOPE = "bestpreissuche.request"
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000
+const MAX_SEARCH_WINDOW_DAYS = 366
+const MAX_SEARCH_DAYS = 30
 
 function formatTimeWindow(abfahrtAb?: string, ankunftBis?: string): string {
   if (!abfahrtAb && !ankunftBis) return "beliebig"
@@ -56,6 +60,9 @@ interface TrainResults {
 }
 
 export async function POST(request: NextRequest) {
+  const unavailable = getPriceSearchUnavailableResponse()
+  if (unavailable) return unavailable
+
   // Track search start time for metrics
   const searchStartTime = Date.now()
   
@@ -80,12 +87,23 @@ export async function POST(request: NextRequest) {
       umstiegszeit,
     } = body
 
-    // Calculate dates first
+    if (!start || !ziel) {
+      return NextResponse.json({ error: "Start and destination required" }, { status: 400 })
+    }
+
+    // Calculate dates first (bounded to avoid enumerating huge/untrusted ranges)
     const calculatedDates = calculateDatesFromWeekdays(
       reisezeitraumAb,
       reisezeitraumBis,
-      wochentage || [1, 2, 3, 4, 5, 6, 0]
+      wochentage
     )
+
+    if (calculatedDates.length === 0) {
+      return NextResponse.json(
+        { error: "Ungültiger Reisezeitraum. Bitte ein Start- und Enddatum innerhalb von 366 Tagen angeben." },
+        { status: 400 },
+      )
+    }
 
     // Count the search immediately; cache split is known after station resolution.
     metricsCollector.recordUserSearch(calculatedDates.length)
@@ -112,9 +130,6 @@ export async function POST(request: NextRequest) {
         },
         { status: 404 },
       )
-    }
-    if (!start || !ziel) {
-      return NextResponse.json({ error: "Start and destination required" }, { status: 400 })
     }
 
     // Verwende die übergebene sessionId oder generiere eine neue
@@ -247,12 +262,8 @@ export async function POST(request: NextRequest) {
         }
 
         try {
-          // Calculate dates from weekdays and date range
-          datesToProcess = calculateDatesFromWeekdays(
-            reisezeitraumAb,
-            reisezeitraumBis,
-            wochentage || [1, 2, 3, 4, 5, 6, 0]
-          ).slice(0, 30) // Limit to max 30 days
+          // Use the validated, bounded list computed before the stream started.
+          datesToProcess = calculatedDates
           maxDays = datesToProcess.length
           logDebug(LOG_SCOPE, "Bestpreissuche date processing started", {
             sessionId,
@@ -651,24 +662,46 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// Helper function to calculate dates from weekdays
+// Parse a YYYY-MM-DD key into a UTC timestamp, rejecting non-canonical dates
+// such as 2026-02-31 or 2026-13-01.
+function parseDateKey(value: unknown): number | null {
+  if (typeof value !== "string") return null
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+
+  const timestamp = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return new Date(timestamp).toISOString().slice(0, 10) === value ? timestamp : null
+}
+
+// Helper function to calculate dates from weekdays.
+// Untrusted request bodies can span arbitrary ranges, so validate and bound
+// the window before enumerating days.
 function calculateDatesFromWeekdays(
-  startDate: string,
-  endDate: string,
-  weekdays: number[]
+  startDate: unknown,
+  endDate: unknown,
+  weekdays: unknown,
+  limit = MAX_SEARCH_DAYS,
 ): string[] {
+  const start = parseDateKey(startDate)
+  const end = parseDateKey(endDate)
+  if (start === null || end === null || end < start) return []
+  if (end - start >= MAX_SEARCH_WINDOW_DAYS * MILLISECONDS_PER_DAY) return []
+
+  const selected = new Set(
+    (Array.isArray(weekdays) ? weekdays : [1, 2, 3, 4, 5, 6, 0])
+      .map(Number)
+      .filter((day) => Number.isInteger(day) && day >= 0 && day <= 6),
+  )
+  if (selected.size === 0) return []
+
   const dates: string[] = []
-  const start = new Date(startDate)
-  const end = new Date(endDate)
-  
-  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-    if (weekdays.includes(d.getDay())) {
-      const year = d.getFullYear()
-      const month = (d.getMonth() + 1).toString().padStart(2, "0")
-      const day = d.getDate().toString().padStart(2, "0")
-      dates.push(`${year}-${month}-${day}`)
+  for (let timestamp = start; timestamp <= end && dates.length < limit; timestamp += MILLISECONDS_PER_DAY) {
+    const date = new Date(timestamp)
+    if (selected.has(date.getUTCDay())) {
+      dates.push(date.toISOString().slice(0, 10))
     }
   }
-  
+
   return dates
 }

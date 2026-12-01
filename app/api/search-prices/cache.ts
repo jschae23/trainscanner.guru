@@ -1,5 +1,6 @@
 import { metricsCollector } from '@/app/api/metrics/collector'
 import { formatLogDateTime, logDebug, logError, logInfo, logWarn } from '@/lib/shared/logger'
+import { getBerlinDateKey } from '@/lib/shared/berlin-date'
 import Database from 'better-sqlite3'
 import { join } from 'path'
 import { existsSync, mkdirSync } from 'fs'
@@ -477,9 +478,9 @@ function cleanupPastConnections(): void {
   }
   
   try {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const todayStr = today.toISOString().split('T')[0] // Format: YYYY-MM-DD
+    // Compare against the current calendar date in Europe/Berlin, not a
+    // midnight-truncated local timestamp (which shifts around DST/UTC offsets).
+    const todayStr = getBerlinDateKey() // Format: YYYY-MM-DD
     
     // Lösche Cache-Einträge mit Datum in der Vergangenheit
     let cacheRemoved = 0

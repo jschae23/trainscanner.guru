@@ -3,6 +3,7 @@ import { getBestPrice, searchBahnhof } from '@/app/api/search-prices/bahn-api'
 import { metricsCollector } from '@/app/api/metrics/collector'
 import { ICE_STATIONS } from '@/lib/stations/ice-stations'
 import { isUrlaubsfinderEnabled } from '@/lib/shared/feature-flags'
+import { getPriceSearchUnavailableResponse } from '@/lib/search/price-search-availability'
 import { logDebug, logError, logInfo } from '@/lib/shared/logger'
 import { getDaySearchFailure, type SearchFailure } from '@/lib/search/search-errors'
 
@@ -152,6 +153,9 @@ export async function POST(request: NextRequest) {
   if (!isUrlaubsfinderEnabled()) {
     return NextResponse.json({ error: 'Urlaubsfinder is disabled' }, { status: 404 })
   }
+
+  const unavailable = getPriceSearchUnavailableResponse()
+  if (unavailable) return unavailable
 
   try {
     const body: UrlauberfinderRequest = await request.json()

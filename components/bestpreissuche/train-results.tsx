@@ -5,6 +5,7 @@ import { PriceCalendar } from "./price-calendar"
 import { DayDetailsModal } from "./day-details-modal"
 import { SearchErrorNotice } from "@/components/search/search-error-notice"
 import { describeSearchFailure, getSearchFailures, type SearchFailure } from "@/lib/search/search-errors"
+import { getBerlinDateKey } from "@/lib/shared/berlin-date"
 import { logError, logInfo, logWarn } from "@/lib/shared/logger"
 
 const LOG_SCOPE = "bestpreissuche.client"
@@ -84,6 +85,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
   const [selectedData, setSelectedData] = useState<PriceData | null>(null)
   const [isStreaming, setIsStreaming] = useState(false)
   const [abortController, setAbortController] = useState<AbortController | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
   const calendarRef = useRef<HTMLDivElement>(null)
   const hasScrolledRef = useRef(false)
   const [sessionCompleted, setSessionCompleted] = useState(false)
@@ -168,10 +170,12 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
     }
     
     // AbortController abbrechen
-    if (abortController) {
-      abortController.abort()
-      setAbortController(null)
+    const controller = abortRef.current ?? abortController
+    if (controller) {
+      controller.abort()
     }
+    abortRef.current = null
+    setAbortController(null)
     
     // Frontend-State SPÄTER zurücksetzen (damit sessionId noch verfügbar ist)
     setLoading(false)
@@ -256,6 +260,11 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
       return
     }
 
+    // Cancel a superseded search before starting the new one.
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     const searchPrices = async () => {
       setLoading(true)
       setPriceResults({})
@@ -267,8 +276,6 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
       const newSessionId = generateSessionId()
       setSessionId(newSessionId)
 
-      // Erstelle AbortController für diese Anfrage
-      const controller = new AbortController()
       setAbortController(controller)
 
       try {
@@ -298,7 +305,7 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
             sessionId: newSessionId,
             start: searchParams.start,
             ziel: searchParams.ziel,
-            reisezeitraumAb: searchParams.reisezeitraumAb || new Date().toISOString().split("T")[0],
+            reisezeitraumAb: searchParams.reisezeitraumAb || getBerlinDateKey(),
             reisezeitraumBis: searchParams.reisezeitraumBis,
             wochentage: weekdays,
             alter: searchParams.alter || "ERWACHSENER",
@@ -411,11 +418,16 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
         }
         
         // Cleanup nach 1 Sekunde um sicherzustellen dass alle Backend-Operationen abgeschlossen sind
-        setTimeout(() => {
-          setSessionId(null)
-        }, 1000)
-        setAbortController(null)
+        if (abortRef.current === controller) {
+          setTimeout(() => {
+            setSessionId(null)
+          }, 1000)
+          setAbortController(null)
+        }
       } catch (err) {
+        // Ignore failures from a superseded search.
+        if (abortRef.current !== controller) return
+
          // Check if error was due to abort
         if (err instanceof Error && err.name === 'AbortError') {
           logInfo(LOG_SCOPE, "Bestpreissuche request aborted by user", { sessionId: newSessionId })
@@ -424,17 +436,25 @@ export function TrainResults({ searchParams }: TrainResultsProps) {
           logError(LOG_SCOPE, "Bestpreissuche client request failed", err, { sessionId: newSessionId })
         }
       } finally {
-        setLoading(false)
-        setIsStreaming(false)
-        // Cleanup nach 1 Sekunde um sicherzustellen dass alle Backend-Operationen abgeschlossen sind
-        setTimeout(() => {
-          setSessionId(null)
-        }, 1000)
-        setAbortController(null)
+        // A newer search owns the UI state now; leave it untouched.
+        if (abortRef.current === controller) {
+          abortRef.current = null
+          setLoading(false)
+          setIsStreaming(false)
+          // Cleanup nach 1 Sekunde um sicherzustellen dass alle Backend-Operationen abgeschlossen sind
+          setTimeout(() => {
+            setSessionId(null)
+          }, 1000)
+          setAbortController(null)
+        }
       }
     }
 
     searchPrices()
+
+    return () => {
+      controller.abort()
+    }
   }, [
     currentSearchKey,
     searchParams.start,
