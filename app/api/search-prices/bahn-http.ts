@@ -19,6 +19,9 @@ interface BahnHttpResponse {
 // groups instead; they work across older and newer OpenSSL versions.
 const bahnKeyExchangeGroups = "X25519:P-256:P-384"
 
+// Keep the undici major aligned with the one bundled by the Node runtime
+// (Node 24 ships undici 7). An Agent from undici 8 passed to the global
+// fetch() throws UND_ERR_INVALID_ARG ("invalid onRequestStart method").
 const bahnAgent = new Agent({
   // Undici 8 enables HTTP/2 by default. Preserve the previous HTTP/1.1-only
   // behavior used by the scoped bahn.de TLS workaround.
