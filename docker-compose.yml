@@ -7,6 +7,8 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
+      # Mehr RAM für Caches/GC nutzen; off-heap (zlib, SQLite) bleibt zusätzlich verfügbar.
+      - NODE_OPTIONS=--max-old-space-size=1536 --max-semi-space-size=64
       - NEXT_PUBLIC_BASE_URL=http://localhost:3000
       - LOG_LEVEL=
       - ENABLE_URLAUBSFINDER=true

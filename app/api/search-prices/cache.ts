@@ -61,6 +61,11 @@ const db = new Database(dbPath)
 db.pragma('journal_mode = WAL')
 db.pragma('synchronous = NORMAL')
 
+// Nutze verfügbaren RAM für SQLite: 256 MiB Page-Cache, 256 MiB mmap und Temp-Tabellen im Speicher
+db.pragma('cache_size = -262144')
+db.pragma('mmap_size = 268435456')
+db.pragma('temp_store = MEMORY')
+
 // Erstelle Tabellen
 db.exec(`
   CREATE TABLE IF NOT EXISTS connection_cache (

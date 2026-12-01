@@ -15,6 +15,7 @@ interface DetailsIndex {
   generatedAt: string
   version: string
   serviceDates: string[]
+  serviceDateIndex: Map<string, number>
 }
 
 interface DetailPattern {
@@ -54,18 +55,27 @@ function timeSortValue(value: string): number {
   return (Number(match[3] ?? 0) * 24 + Number(match[1])) * 60 + Number(match[2])
 }
 
+const indexCache = new WeakMap<Database.Database, DetailsIndex>()
+
 function readIndex(database: Database.Database): DetailsIndex {
+  const cached = indexCache.get(database)
+  if (cached) return cached
+
   const rows = database
     .prepare("SELECT key, value FROM metadata")
     .all() as Array<{ key: string; value: string }>
   const metadata = Object.fromEntries(rows.map(row => [row.key, row.value]))
+  const serviceDates: string[] = JSON.parse(metadata.serviceDates ?? "[]")
 
-  return {
+  const index: DetailsIndex = {
     schemaVersion: Number(metadata.schemaVersion),
     generatedAt: metadata.generatedAt,
     version: metadata.version,
-    serviceDates: JSON.parse(metadata.serviceDates ?? "[]"),
+    serviceDates,
+    serviceDateIndex: new Map(serviceDates.map((date, i) => [date, i])),
   }
+  indexCache.set(database, index)
+  return index
 }
 
 function readOriginDetails(database: Database.Database, originId: string): OriginDetails | null {
@@ -123,7 +133,7 @@ export async function GET(request: NextRequest) {
     patterns.forEach((pattern) => {
       const mask = BigInt(`0x${pattern.d}`)
       availableDates.forEach((dateKey) => {
-        const dateIndex = index.serviceDates.indexOf(dateKey)
+        const dateIndex = index.serviceDateIndex.get(dateKey) ?? -1
         if (dateIndex < 0 || (mask & (BigInt(1) << BigInt(dateIndex))) === BigInt(0)) return
         dayMap.get(dateKey)?.departures.push({
           departure: pattern.dep,

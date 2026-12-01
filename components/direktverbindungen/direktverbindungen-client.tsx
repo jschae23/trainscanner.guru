@@ -209,7 +209,7 @@ export default function DirektverbindungenClient({ showFooter = false }: Direktv
     async function loadData() {
       try {
         setIsLoading(true)
-        const response = await fetch("/api/direct-connections", { cache: "no-store" })
+        const response = await fetch("/api/direct-connections")
         if (!response.ok) {
           throw new Error("Die Direktverbindungsdaten sind aktuell nicht verfügbar.")
         }

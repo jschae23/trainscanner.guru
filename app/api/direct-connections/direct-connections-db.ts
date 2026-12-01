@@ -19,6 +19,7 @@ let db: Database.Database | null = null
 let dbPath: string | null = null
 let refreshPromise: Promise<void> | null = null
 let overviewJsonCache: string | null = null
+let overviewCompressedCache: Uint8Array<ArrayBuffer> | null = null
 
 function isHttpsAllowedRemote(url: string): boolean {
   try {
@@ -61,6 +62,7 @@ function closeOpenDatabase() {
     dbPath = null
   }
   overviewJsonCache = null
+  overviewCompressedCache = null
 }
 
 async function downloadRemoteDb(): Promise<void> {
@@ -128,6 +130,12 @@ async function downloadRemoteDb(): Promise<void> {
   }
 }
 
+function applyMemoryPragmas(database: Database.Database): void {
+  // Die 71-MB-Datenbank vollständig in den Page-Cache/mmap legen, da sie read-only ist.
+  database.pragma("cache_size = -262144") // 256 MiB
+  database.pragma("mmap_size = 268435456") // 256 MiB
+}
+
 async function refreshCacheIfNeeded(): Promise<void> {
   if (!(await shouldRefreshCache())) return
   if (!refreshPromise) {
@@ -152,14 +160,15 @@ export async function getDirectConnectionsDb(): Promise<Database.Database> {
   if (!db || dbPath !== nextPath) {
     closeOpenDatabase()
     db = new Database(nextPath, { readonly: true, fileMustExist: true })
+    applyMemoryPragmas(db)
     dbPath = nextPath
   }
 
   return db
 }
 
-export function readOverviewJson(database: Database.Database): string {
-  if (overviewJsonCache) return overviewJsonCache
+export function readOverviewCompressed(database: Database.Database): Uint8Array<ArrayBuffer> {
+  if (overviewCompressedCache) return overviewCompressedCache
 
   const row = database
     .prepare("SELECT data_compressed FROM main_data WHERE id = 1")
@@ -168,6 +177,16 @@ export function readOverviewJson(database: Database.Database): string {
     throw new Error("Main direct connection data missing")
   }
 
-  overviewJsonCache = gunzipSync(row.data_compressed).toString("utf-8")
+  // Buffer in einen normalen ArrayBuffer kopieren, damit der Typ zu Response-Bodies passt.
+  const compressed = new Uint8Array(row.data_compressed.byteLength)
+  compressed.set(row.data_compressed)
+  overviewCompressedCache = compressed
+  return overviewCompressedCache
+}
+
+export function readOverviewJson(database: Database.Database): string {
+  if (overviewJsonCache) return overviewJsonCache
+
+  overviewJsonCache = gunzipSync(readOverviewCompressed(database)).toString("utf-8")
   return overviewJsonCache
 }
