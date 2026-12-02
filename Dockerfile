@@ -22,6 +22,9 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME="0.0.0.0"
 ENV PORT=3000
+# impers caches libcurl-impersonate here; the process runs as nextjs and has
+# no writable home directory in this image.
+ENV IMPER_CACHE_DIR=/app/.cache/impers
 RUN addgroup --system --gid 1001 nodejs \
     && adduser --system --uid 1001 nextjs
 COPY --from=builder /app/.next/standalone ./
@@ -29,6 +32,7 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
 RUN apk add --no-cache su-exec
+RUN mkdir -p /app/.cache/impers
 RUN chown -R nextjs:nodejs /app
 EXPOSE 3000
 ENTRYPOINT ["/entrypoint.sh"]

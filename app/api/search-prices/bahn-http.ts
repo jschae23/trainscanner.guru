@@ -1,4 +1,6 @@
 import { Agent } from "undici"
+import { randomUUID } from "node:crypto"
+import type { Response as ImpersResponse } from "impers"
 
 interface BahnHttpOptions {
   method?: "GET" | "POST"
@@ -12,6 +14,32 @@ interface BahnHttpResponse {
   ok: boolean
   text: () => Promise<string>
   json: <T = unknown>() => Promise<T>
+}
+
+// Akamai fingerprints the TLS/HTTP2 client and the request header set. As of
+// 02.12.2026 a plain Node/undici handshake and non-browser headers are answered
+// with 403 OPS_BLOCKED on every Bahn endpoint, while Safari 18+ impersonation
+// with the headers the booking SPA sends gets through. Chrome/Firefox
+// fingerprints are currently blocked, so only Safari profiles are used.
+// Repro and history: docs/bahn-api-transport.md.
+const bahnImpersonationProfile = process.env.BAHN_IMPERSONATE_PROFILE?.trim() || "safari260"
+
+const bahnSafariUserAgent =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+
+function bahnBrowserHeaders(method: string): Record<string, string> {
+  return {
+    "User-Agent": bahnSafariUserAgent,
+    Accept: "application/json",
+    "Accept-Language": "de",
+    Referer: "https://www.bahn.de/buchung/fahrplan/suche",
+    "sec-fetch-dest": "empty",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-site": "same-origin",
+    Priority: "u=1, i",
+    "x-correlation-id": `${randomUUID()}_${randomUUID()}`,
+    ...(method === "POST" ? { "Content-Type": "application/json; charset=UTF-8" } : {}),
+  }
 }
 
 // Akamai currently rejects the hybrid X25519MLKEM768 group with OPS_BLOCKED,
@@ -40,19 +68,88 @@ const bahnAgent = new Agent({
   keepAliveMaxTimeout: 60_000,
 })
 
+type ImpersModule = typeof import("impers")
+
+let impersModulePromise: Promise<ImpersModule | null> | undefined
+
+// impers is an FFI binding to libcurl-impersonate. Loading it must not break
+// the app when the native library is unavailable (for example on a platform
+// without a compatible build), so failures fall back to the undici client.
+function loadImpers(): Promise<ImpersModule | null> {
+  impersModulePromise ??= import("impers").catch((error: unknown) => {
+    console.warn(
+      "[bahn-http] Safari impersonation unavailable, falling back to undici:",
+      error instanceof Error ? error.message : error,
+    )
+    return null
+  })
+  return impersModulePromise
+}
+
+function wrapImpersResponse(response: ImpersResponse): BahnHttpResponse {
+  return {
+    status: response.status,
+    ok: response.ok,
+    text: async () => response.text,
+    json: async <T = unknown>() => response.json<T>(),
+  }
+}
+
+async function fetchWithImpers(
+  impers: ImpersModule,
+  url: URL,
+  options: BahnHttpOptions,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<BahnHttpResponse> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const response = await impers.request(options.method || "GET", url.toString(), {
+      headers,
+      content: options.body,
+      impersonate: bahnImpersonationProfile,
+      // impers expects seconds, the shared client is configured in ms.
+      timeout: Math.max(1, Math.ceil(timeoutMs / 1000)),
+      signal: controller.signal,
+    })
+    return wrapImpersResponse(response)
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`Bahn request timed out after ${timeoutMs}ms`)
+    }
+    throw error
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 export async function fetchBahn(url: string, options: BahnHttpOptions = {}): Promise<BahnHttpResponse> {
   const parsedUrl = new URL(url)
   if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "www.bahn.de") {
     throw new Error("fetchBahn only supports https://www.bahn.de URLs")
   }
 
+  const method = options.method || "GET"
+  const timeoutMs = options.timeoutMs || 45_000
+  const headers = { ...bahnBrowserHeaders(method), ...options.headers }
+
+  // Prefer the browser-impersonating transport. Native Node TLS is rejected by
+  // Akamai regardless of the header set, so undici is only a compatibility
+  // fallback for environments where the native library cannot be loaded.
+  const impers = await loadImpers()
+  if (impers) {
+    return fetchWithImpers(impers, parsedUrl, options, headers, timeoutMs)
+  }
+
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs || 45_000)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
   try {
     const response = await fetch(parsedUrl, {
-      method: options.method || "GET",
-      headers: options.headers,
+      method,
+      headers,
       body: options.body,
       signal: controller.signal,
       // Keep the TLS compatibility settings scoped to this Bahn client.

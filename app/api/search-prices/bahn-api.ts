@@ -60,14 +60,7 @@ export async function searchBahnhof(search: string): Promise<{ id: string; norma
 
     let response: Awaited<ReturnType<typeof fetchBahn>>
     try {
-      response = await fetchBahn(url, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
-          Accept: "application/json",
-          "Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
-          Referer: "https://www.bahn.de/",
-        },
-      })
+      response = await fetchBahn(url)
     } catch (error) {
       metricsCollector.recordStationSearchApiRequest(Date.now() - stationApiStartTime, 500)
       throw error
@@ -482,18 +475,10 @@ export async function getBestPrice(config: any): Promise<{ result: TrainResults 
         ...routeContext(config, tag),
         requestId,
       })
-      // Match the working curl headers exactly
+      // Headers and TLS profile are set centrally in fetchBahn to match the
+      // booking SPA; Akamai rejects plain Node clients with OPS_BLOCKED.
       const response = await fetchBahn("https://www.bahn.de/web/api/angebote/tagesbestpreis", {
         method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json; charset=utf-8",
-          "Accept-Encoding": "gzip",
-          Origin: "https://www.bahn.de",
-          Referer: "https://www.bahn.de/buchung/fahrplan/suche",
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0",
-          Connection: "close",
-        },
         body: JSON.stringify(requestBody),
       })
 

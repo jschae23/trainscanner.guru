@@ -60,8 +60,7 @@ Diese Live-Prüfung erfolgte lokal unter der oben genannten Windows-Runtime.
 
 ## 02.12.2026: Auch POST-Suchen werden blockiert
 
-Am 02.12.2026 schlug die Tagesbestpreissuche von einem privaten
-Internetanschluss erneut mit `403 OPS_BLOCKED` fehl, obwohl
+Am 02.12.2026 schlug die Tagesbestpreissuche erneut mit `403 OPS_BLOCKED` fehl, obwohl
 `X25519:P-256:P-384` und die bisherigen Header verwendet wurden. Gleichzeitig
 funktionierte die Suche im normalen Browser des Nutzers über dieselbe Leitung.
 
